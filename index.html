@@ -113,12 +113,13 @@ table{font-size:14px}.wa{width:64px}.wp{width:110px}.hide-sm{display:none}}
 <section class="band" id="report">
   <div class="pan">
     <div class="phead"><h2 id="repTitle">Ranking report</h2>
-      <div class="seg" role="group" aria-label="Sort report by"><button type="button" data-sort="apps">Apps</button><button type="button" data-sort="premium">Premium</button><button type="button" data-sort="avg">Avg per app</button><button type="button" data-sort="name">Name</button></div>
+      <div class="seg" role="group" aria-label="Sort report by"><button type="button" data-sort="apps">Apps</button><button type="button" data-sort="premium">Premium</button><button type="button" data-sort="name">Name</button></div>
     </div>
-    <div class="phead" style="margin-top:-2px"><div class="seg" role="group" aria-label="Report rows"><button type="button" data-view="members">Team members</button><button type="button" data-view="offices">Offices</button></div><button type="button" class="ghost sm" id="repCopy">Copy report</button></div>
-    <div class="scroll"><table><thead><tr><th class="num">#</th><th id="repNameH">Team member</th><th class="hide-sm" id="repOffH">Office</th><th class="num"><button type="button" class="th" data-sort="apps">Apps</button></th><th class="num hide-sm">% of apps</th><th class="num"><button type="button" class="th" data-sort="premium">Annual premium</button></th><th class="num hide-sm">% of premium</th><th class="num hide-sm"><button type="button" class="th" data-sort="avg">Avg per app</button></th></tr></thead><tbody id="rep"></tbody><tfoot id="repFoot"></tfoot></table></div>
+    <div class="phead" style="margin-top:-2px"><div class="seg" role="group" aria-label="Report rows"><button type="button" data-view="members">Team members</button><button type="button" data-view="offices">Offices</button></div><div class="filters"><button type="button" class="ghost sm" id="repXlsx">Export to Excel</button><button type="button" class="ghost sm" id="repPdf">Export to PDF</button><button type="button" class="ghost sm" id="repCopy">Copy</button></div></div>
+    <div class="scroll"><table><thead><tr><th class="num">#</th><th id="repNameH">Team member</th><th class="hide-sm" id="repOffH">Office</th><th class="num"><button type="button" class="th" data-sort="apps">Apps</button></th><th class="num"><button type="button" class="th" data-sort="premium">Annual premium</button></th></tr></thead><tbody id="rep"></tbody><tfoot id="repFoot"></tfoot></table></div>
     <div id="repEmpty" class="empty" hidden>No team members yet.</div>
     <p class="status" id="repNote" style="margin:8px 0 0"></p>
+    <p class="msg" id="repMsg"></p>
   </div>
 </section>
 
@@ -206,21 +207,71 @@ function repRows(){
 }
 function renderReport(){
   const rows=repRows(),[, ,label]=range(),tA=rows.reduce((s,r)=>s+r.apps,0),tP=rows.reduce((s,r)=>s+r.premium,0),pct=(v,t)=>t?(v/t*100).toFixed(1)+'%':'0%';
-  const nm={apps:'apps',premium:'annual premium',avg:'average premium per app',name:'name'}[rSort];
+  const nm={apps:'apps',premium:'annual premium',name:'name'}[rSort];
   $('repTitle').textContent=`Ranking report, ${label}`;
   document.querySelectorAll('[data-sort]').forEach(b=>{const on=b.dataset.sort===rSort;if(b.closest('.seg'))b.setAttribute('aria-pressed',on);else{b.classList.toggle('on',on);b.textContent=b.textContent.replace(/ [▲▼]$/,'')+(on?(rDir<0?' ▼':' ▲'):'')}});
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===rView));
   $('repNameH').textContent=rView==='members'?'Team member':'Office';$('repOffH').hidden=rView!=='members';
-  $('rep').innerHTML=rows.map((r,i)=>`<tr><td class="num rk">${i+1}</td><td>${esc(r.name)}</td>${rView==='members'?`<td class="hide-sm">${esc(r.off)}</td>`:''}<td class="num big">${r.apps}</td><td class="num hide-sm">${pct(r.apps,tA)}</td><td class="num big">${money(r.premium)}</td><td class="num hide-sm">${pct(r.premium,tP)}</td><td class="num hide-sm">${money(r.avg)}</td></tr>`).join('');
-  $('repFoot').innerHTML=rows.length?`<tr><td></td><td>Total</td>${rView==='members'?'<td class="hide-sm"></td>':''}<td class="num">${tA}</td><td class="num hide-sm">100%</td><td class="num">${money(tP)}</td><td class="num hide-sm">100%</td><td class="num hide-sm">${money(tA?tP/tA:0)}</td></tr>`:'';
+  $('rep').innerHTML=rows.map((r,i)=>`<tr><td class="num rk">${i+1}</td><td>${esc(r.name)}</td>${rView==='members'?`<td class="hide-sm">${esc(r.off)}</td>`:''}<td class="num big">${r.apps}</td><td class="num big">${money(r.premium)}</td></tr>`).join('');
+  $('repFoot').innerHTML=rows.length?`<tr><td></td><td>Total</td>${rView==='members'?'<td class="hide-sm"></td>':''}<td class="num">${tA}</td><td class="num">${money(tP)}</td></tr>`:'';
   $('repEmpty').hidden=rows.length>0;$('repEmpty').textContent=rView==='members'?'No team members yet.':'No offices yet.';
   $('repNote').textContent=`Sorted by ${nm}, ${rDir<0&&rSort!=='name'?'highest first':rSort==='name'?(rDir<0?'A to Z':'Z to A'):'lowest first'}. Click the same button again to reverse. Period and office follow the filters at the top.`;
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sort],[data-view]');if(!b)return;
   if(b.dataset.view){rView=b.dataset.view}else{const k=b.dataset.sort;if(k===rSort)rDir=-rDir;else{rSort=k;rDir=-1}}renderReport()});
 $('repCopy').onclick=async()=>{const rows=repRows(),[, ,label]=range();
-  const lines=[`Life apps ranking, ${label}`,['#',rView==='members'?'Team member':'Office',...(rView==='members'?['Office']:[]),'Apps','Annual premium','Avg per app'].join('\t'),...rows.map((r,i)=>[i+1,r.name,...(rView==='members'?[r.off]:[]),r.apps,money(r.premium),money(r.avg)].join('\t'))];
-  try{await navigator.clipboard.writeText(lines.join('\n'));$('repCopy').textContent='Copied'}catch{$('repCopy').textContent='Copy failed'}setTimeout(()=>$('repCopy').textContent='Copy report',2000)};
+  const lines=[`Life apps ranking, ${label}`,['#',rView==='members'?'Team member':'Office',...(rView==='members'?['Office']:[]),'Apps','Annual premium'].join('\t'),...rows.map((r,i)=>[i+1,r.name,...(rView==='members'?[r.off]:[]),r.apps,money(r.premium)].join('\t'))];
+  try{await navigator.clipboard.writeText(lines.join('\n'));$('repCopy').textContent='Copied'}catch{$('repCopy').textContent='Copy failed'}setTimeout(()=>$('repCopy').textContent='Copy',2000)};
+
+const loaded={};
+const loadJs=src=>loaded[src]??=new Promise((ok,no)=>{const t=document.createElement('script');t.src=src;t.onload=ok;t.onerror=()=>{delete loaded[src];no(new Error('load'))};document.head.appendChild(t)});
+async function saveFile(name,blob){
+  if(window.claude?.use){const dl=await window.claude.use('downloads');if(!dl)throw{code:'unavailable'};await dl.save({filename:name,data:blob});return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function repMeta(){const[, ,label]=range(),sel=$('fOffice').value,offName=sel?office(sel)?.name||'':'All offices';
+  const now=new Date(),gen=now.toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+  const sortTxt=$('repNote').textContent.split('.')[0];
+  return{label,offName,gen,sortTxt,file:`Life apps ranking ${label} ${offName}`.replace(/[^\w -]+/g,'').replace(/\s+/g,' ').trim()};}
+async function exportXlsx(){
+  await loadJs('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+  const rows=repRows(),m=repMeta(),isM=rView==='members',XLSX=window.XLSX;
+  const head=['Rank',isM?'Team member':'Office',...(isM?['Office']:[]),'Apps','Annual premium'];
+  const aoa=[[`Life apps ranking report, ${m.label}`],[`Office: ${m.offName}`],[`${m.sortTxt}. Generated ${m.gen}.`],[],head,
+    ...rows.map((r,i)=>[i+1,r.name,...(isM?[r.off]:[]),r.apps,Math.round(r.premium*100)/100]),
+    ['', 'Total',...(isM?['']:[]),rows.reduce((s,r)=>s+r.apps,0),Math.round(rows.reduce((s,r)=>s+r.premium,0)*100)/100]];
+  const ws=XLSX.utils.aoa_to_sheet(aoa),pc=head.length-1;
+  for(let r=5;r<aoa.length;r++){const c=ws[XLSX.utils.encode_cell({r,c:pc})];if(c)c.z='"$"#,##0.00'}
+  ws['!cols']=[{wch:6},{wch:26},...(isM?[{wch:20}]:[]),{wch:8},{wch:16}];
+  const[a,b]=range(),sel=$('fOffice').value;
+  const det=S.monthly.filter(e=>e.month>=a&&e.month<=b&&(!sel||e.officeId===sel)).map(e=>[e.month,office(e.officeId)?.name||'',member(e.memberId)?.name||'Removed member',+e.apps||0,+e.premium||0]).sort((x,y)=>x[0].localeCompare(y[0])||x[1].localeCompare(y[1])||x[2].localeCompare(y[2]));
+  const ws2=XLSX.utils.aoa_to_sheet([['Month','Office','Team member','Apps','Annual premium'],...det]);
+  for(let r=1;r<=det.length;r++){const c=ws2[XLSX.utils.encode_cell({r,c:4})];if(c)c.z='"$"#,##0.00'}
+  ws2['!cols']=[{wch:10},{wch:20},{wch:26},{wch:8},{wch:16}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Ranking');XLSX.utils.book_append_sheet(wb,ws2,'Monthly detail');
+  const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  await saveFile(m.file+'.xlsx',new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+}
+async function exportPdf(){
+  await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+  const rows=repRows(),m=repMeta(),isM=rView==='members',doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'});
+  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text('Life apps ranking report',40,50);
+  doc.setFont('helvetica','normal');doc.setFontSize(11);doc.setTextColor(90);
+  doc.text(`${m.label}  |  ${m.offName}  |  ${m.sortTxt}`,40,70);doc.text(`Generated ${m.gen}`,40,86);
+  const tA=rows.reduce((s,r)=>s+r.apps,0),tP=rows.reduce((s,r)=>s+r.premium,0);
+  doc.autoTable({startY:104,head:[['#',isM?'Team member':'Office',...(isM?['Office']:[]),'Apps','Annual premium']],
+    body:rows.map((r,i)=>[i+1,r.name,...(isM?[r.off]:[]),r.apps,money(r.premium)]),
+    foot:[['','Total',...(isM?['']:[]),tA,money(tP)]],
+    theme:'grid',styles:{fontSize:10,cellPadding:6},headStyles:{fillColor:[20,18,16]},footStyles:{fillColor:[231,228,223],textColor:20,fontStyle:'bold'},
+    columnStyles:{0:{halign:'right',cellWidth:30},[isM?3:2]:{halign:'right'},[isM?4:3]:{halign:'right'}},
+    didParseCell:d=>{if(d.section!=='body'&&d.column.index>=(isM?3:2))d.cell.styles.halign='right'}});
+  await saveFile(m.file+'.pdf',doc.output('blob'));
+}
+for(const[id,fn,lab]of[['repXlsx',exportXlsx,'Export to Excel'],['repPdf',exportPdf,'Export to PDF']])
+  $(id).onclick=async()=>{const b=$(id);b.disabled=true;b.textContent='Preparing…';$('repMsg').textContent='';
+    try{await fn()}catch(e){if(e?.code!=='declined')$('repMsg').textContent=e?.message==='load'?'Could not load the export tool. Check your connection and try again.':(e?.code==='host_unavailable'?'This app cannot save files. Open the tracker in a browser to export.':'Export did not finish. Try again.')}
+    b.disabled=false;b.textContent=lab};
 function renderTeam(){
   const offs=[...S.offices].sort(byName);
   $('offices').innerHTML=offs.length?offs.map(o=>{const ms=S.members.filter(m=>m.officeId===o.id).sort(byName);return`<div class="office"><div class="ohead"><strong>${esc(o.name)}</strong><span class="status">${ms.length} member${ms.length===1?'':'s'}</span><button class="ghost sm" data-ren="${esc(o.id)}">Rename</button><button class="ghost sm warn" data-delo="${esc(o.id)}">${armed==='off:'+o.id?'Confirm':'Delete'}</button></div><div class="members">${ms.map(m=>`<span class="chip">${esc(m.name)}<button data-renm="${esc(m.id)}" aria-label="Edit ${esc(m.name)}">Edit</button><button data-delm="${esc(m.id)}" aria-label="Remove ${esc(m.name)}">${armed==='mem:'+m.id?'Confirm':'×'}</button></span>`).join('')||'<span class="status">No team members yet.</span>'}</div><form class="inline" data-addm="${esc(o.id)}"><input name="n" placeholder="Team member name" aria-label="Team member name for ${esc(o.name)}" autocomplete="off"><button type="submit" class="ghost">Add member</button></form></div>`}).join(''):'<p class="empty">No offices yet. Add your first agent office below.</p>';
