@@ -63,6 +63,14 @@ td input{width:100%;text-align:right}
 .inline input,.inline select{flex:1 1 160px}
 .msg{color:var(--acc);font-size:14px;min-height:1.4em;margin:8px 0 0}
 .empty{color:var(--mut);padding:14px 0}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden;flex-wrap:wrap}
+.seg button{background:transparent;color:var(--ink);border-radius:0;min-height:40px;padding:6px 14px;border-inline-start:1px solid var(--rule)}
+.seg button:first-child{border-inline-start:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button.th{background:none;color:inherit;padding:0;min-height:0;font:inherit;font-size:13px;font-weight:500;text-decoration:underline dotted;text-underline-offset:3px}
+button.th.on{color:var(--acc);font-weight:700;text-decoration:none}
+tfoot td{font-weight:700;border-top:2px solid var(--ink);border-bottom:0}
+.rk{color:var(--acc);font-weight:700}
 .scroll{overflow-x:auto}
 .btn{display:inline-flex;align-items:center;border-radius:8px;min-height:44px;position:relative}
 .btn input{position:absolute;opacity:0;width:1px;height:1px}
@@ -99,6 +107,18 @@ table{font-size:14px}.wa{width:64px}.wp{width:110px}.hide-sm{display:none}}
     <div class="scroll"><table><thead><tr><th>Team member</th><th class="num">Apps<span class="hide-sm"> this month</span></th><th class="num">Premium<span class="hide-sm"> this month</span> ($)</th><th></th><th class="num hide-sm" id="perH1">Apps, year</th><th class="num hide-sm" id="perH2">Premium, year</th></tr></thead><tbody id="board"></tbody></table></div>
     <div id="boardEmpty" class="empty" hidden>Add an office and its team members at the bottom of the page to start tracking.</div>
     <p class="msg" id="boardMsg"></p>
+  </div>
+</section>
+
+<section class="band" id="report">
+  <div class="pan">
+    <div class="phead"><h2 id="repTitle">Ranking report</h2>
+      <div class="seg" role="group" aria-label="Sort report by"><button type="button" data-sort="apps">Apps</button><button type="button" data-sort="premium">Premium</button><button type="button" data-sort="avg">Avg per app</button><button type="button" data-sort="name">Name</button></div>
+    </div>
+    <div class="phead" style="margin-top:-2px"><div class="seg" role="group" aria-label="Report rows"><button type="button" data-view="members">Team members</button><button type="button" data-view="offices">Offices</button></div><button type="button" class="ghost sm" id="repCopy">Copy report</button></div>
+    <div class="scroll"><table><thead><tr><th class="num">#</th><th id="repNameH">Team member</th><th class="hide-sm" id="repOffH">Office</th><th class="num"><button type="button" class="th" data-sort="apps">Apps</button></th><th class="num hide-sm">% of apps</th><th class="num"><button type="button" class="th" data-sort="premium">Annual premium</button></th><th class="num hide-sm">% of premium</th><th class="num hide-sm"><button type="button" class="th" data-sort="avg">Avg per app</button></th></tr></thead><tbody id="rep"></tbody><tfoot id="repFoot"></tfoot></table></div>
+    <div id="repEmpty" class="empty" hidden>No team members yet.</div>
+    <p class="status" id="repNote" style="margin:8px 0 0"></p>
   </div>
 </section>
 
@@ -171,8 +191,36 @@ function render(){
   const months=Object.keys(by).sort().reverse();
   $('hist').innerHTML=months.map(k=>`<tr><td>${esc(mName(k))}</td><td class="num">${by[k].n}</td><td class="num">${money(by[k].p)}</td><td class="num">${money(by[k].n?by[k].p/by[k].n:0)}</td></tr>`).join('');
   $('histEmpty').hidden=months.length>0;$('histNote').textContent=sel?office(sel)?.name||'':'All offices';
+  renderReport();
   renderTeam();
 }
+let rSort='premium',rDir=-1,rView='members';
+function repRows(){
+  const list=inPeriod(),sel=$('fOffice').value,agg={};
+  const keys=rView==='members'?S.members.filter(m=>!sel||m.officeId===sel).map(m=>({id:m.id,name:m.name,off:office(m.officeId)?.name||''})):S.offices.filter(o=>!sel||o.id===sel).map(o=>({id:o.id,name:o.name,off:''}));
+  for(const k of keys)agg[k.id]={...k,apps:0,premium:0};
+  for(const e of list){const k=rView==='members'?e.memberId:e.officeId;if(agg[k]){agg[k].apps+=+e.apps||0;agg[k].premium+=+e.premium||0}}
+  const rows=Object.values(agg);for(const r of rows)r.avg=r.apps?r.premium/r.apps:0;
+  rows.sort((a,b)=>rSort==='name'?byName(a,b)*-rDir:(a[rSort]-b[rSort])*rDir||(b.premium-a.premium)||byName(a,b));
+  return rows;
+}
+function renderReport(){
+  const rows=repRows(),[, ,label]=range(),tA=rows.reduce((s,r)=>s+r.apps,0),tP=rows.reduce((s,r)=>s+r.premium,0),pct=(v,t)=>t?(v/t*100).toFixed(1)+'%':'0%';
+  const nm={apps:'apps',premium:'annual premium',avg:'average premium per app',name:'name'}[rSort];
+  $('repTitle').textContent=`Ranking report, ${label}`;
+  document.querySelectorAll('[data-sort]').forEach(b=>{const on=b.dataset.sort===rSort;if(b.closest('.seg'))b.setAttribute('aria-pressed',on);else{b.classList.toggle('on',on);b.textContent=b.textContent.replace(/ [▲▼]$/,'')+(on?(rDir<0?' ▼':' ▲'):'')}});
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===rView));
+  $('repNameH').textContent=rView==='members'?'Team member':'Office';$('repOffH').hidden=rView!=='members';
+  $('rep').innerHTML=rows.map((r,i)=>`<tr><td class="num rk">${i+1}</td><td>${esc(r.name)}</td>${rView==='members'?`<td class="hide-sm">${esc(r.off)}</td>`:''}<td class="num big">${r.apps}</td><td class="num hide-sm">${pct(r.apps,tA)}</td><td class="num big">${money(r.premium)}</td><td class="num hide-sm">${pct(r.premium,tP)}</td><td class="num hide-sm">${money(r.avg)}</td></tr>`).join('');
+  $('repFoot').innerHTML=rows.length?`<tr><td></td><td>Total</td>${rView==='members'?'<td class="hide-sm"></td>':''}<td class="num">${tA}</td><td class="num hide-sm">100%</td><td class="num">${money(tP)}</td><td class="num hide-sm">100%</td><td class="num hide-sm">${money(tA?tP/tA:0)}</td></tr>`:'';
+  $('repEmpty').hidden=rows.length>0;$('repEmpty').textContent=rView==='members'?'No team members yet.':'No offices yet.';
+  $('repNote').textContent=`Sorted by ${nm}, ${rDir<0&&rSort!=='name'?'highest first':rSort==='name'?(rDir<0?'A to Z':'Z to A'):'lowest first'}. Click the same button again to reverse. Period and office follow the filters at the top.`;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-sort],[data-view]');if(!b)return;
+  if(b.dataset.view){rView=b.dataset.view}else{const k=b.dataset.sort;if(k===rSort)rDir=-rDir;else{rSort=k;rDir=-1}}renderReport()});
+$('repCopy').onclick=async()=>{const rows=repRows(),[, ,label]=range();
+  const lines=[`Life apps ranking, ${label}`,['#',rView==='members'?'Team member':'Office',...(rView==='members'?['Office']:[]),'Apps','Annual premium','Avg per app'].join('\t'),...rows.map((r,i)=>[i+1,r.name,...(rView==='members'?[r.off]:[]),r.apps,money(r.premium),money(r.avg)].join('\t'))];
+  try{await navigator.clipboard.writeText(lines.join('\n'));$('repCopy').textContent='Copied'}catch{$('repCopy').textContent='Copy failed'}setTimeout(()=>$('repCopy').textContent='Copy report',2000)};
 function renderTeam(){
   const offs=[...S.offices].sort(byName);
   $('offices').innerHTML=offs.length?offs.map(o=>{const ms=S.members.filter(m=>m.officeId===o.id).sort(byName);return`<div class="office"><div class="ohead"><strong>${esc(o.name)}</strong><span class="status">${ms.length} member${ms.length===1?'':'s'}</span><button class="ghost sm" data-ren="${esc(o.id)}">Rename</button><button class="ghost sm warn" data-delo="${esc(o.id)}">${armed==='off:'+o.id?'Confirm':'Delete'}</button></div><div class="members">${ms.map(m=>`<span class="chip">${esc(m.name)}<button data-renm="${esc(m.id)}" aria-label="Edit ${esc(m.name)}">Edit</button><button data-delm="${esc(m.id)}" aria-label="Remove ${esc(m.name)}">${armed==='mem:'+m.id?'Confirm':'×'}</button></span>`).join('')||'<span class="status">No team members yet.</span>'}</div><form class="inline" data-addm="${esc(o.id)}"><input name="n" placeholder="Team member name" aria-label="Team member name for ${esc(o.name)}" autocomplete="off"><button type="submit" class="ghost">Add member</button></form></div>`}).join(''):'<p class="empty">No offices yet. Add your first agent office below.</p>';
