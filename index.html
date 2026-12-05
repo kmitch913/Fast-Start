@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Life App Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a sales-floor scoreboard, plain and exact.
+   IDEA: the agency production board: each team member, their apps, their premium.
+   PICTURE: the ruled team board itself, grouped by office, with a one-tap add per person.
+   COLOUR and TYPE: stone ground, black ink, brick accent, white panels; Schibsted Grotesk.
+   LAYOUT: totals strip, team board, recent entries, office setup. */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#ece8e2);--mut:light-dark(#5d574f,#a69f95);--pan:light-dark(#fff,#211e1b);--rule:light-dark(#d4cfc7,#38332e);--acc:light-dark(#c8371e,#ec6a50);--acc2:light-dark(#f6ded8,#3d201a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,36px) max(4vw,16px);max-width:1100px;margin:0 auto}
+.band+.band{padding-top:0}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0;text-wrap:balance;font-weight:700}
+h2{font-size:20px;margin:0;font-weight:700}
+.top{display:flex;flex-wrap:wrap;gap:16px;align-items:end;justify-content:space-between}
+.sub,.status{color:var(--mut)}.sub{margin:6px 0 0}.status{font-size:14px}
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+select,input,button{font:inherit;font-size:16px;min-height:44px;border-radius:8px}
+select,input{border:1px solid var(--rule);background:var(--pan);color:var(--ink);padding:8px 10px}
+button{border:0;background:var(--ink);color:var(--bg);padding:8px 16px;cursor:pointer;font-weight:500;white-space:nowrap}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--rule)}
+button.sm{min-height:36px;padding:4px 10px;font-size:14px}
+button.warn{color:var(--acc);border-color:var(--acc)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:12px;overflow:hidden;margin-top:20px}
+.kpi{background:var(--pan);padding:16px 18px}
+.kpi b{display:block;font-size:clamp(26px,3.4vw,40px);line-height:1.1;white-space:nowrap}
+.kpi span{color:var(--mut);font-size:14px}
+.kpi.hot b{color:var(--acc)}
+.pan{background:var(--pan);border:1px solid var(--rule);border-radius:12px;padding:18px 20px}
+.phead{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px}
+.phead label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:13px;color:var(--mut);font-weight:500;padding:6px 8px;border-bottom:2px solid var(--ink)}
+td{padding:8px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.num{text-align:right;white-space:nowrap}
+tr.off td{background:var(--bg);font-weight:700}
+.big{font-size:18px;font-weight:700}
+.bar{height:6px;background:var(--acc2);border-radius:3px;margin-top:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:3px;transition:width .4s}
+.add{display:flex;gap:6px;justify-content:flex-end}
+.add input{width:130px}
+.flash td{animation:fl 1.2s}
+@keyframes fl{from{background:var(--acc2)}to{background:transparent}}
+.office{border-top:1px solid var(--rule);padding:12px 0}
+.office:first-child{border-top:0}
+.ohead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ohead strong{font-size:17px;flex:1}
+.members{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;gap:4px;align-items:center;background:var(--bg);border-radius:99px;padding:2px 4px 2px 12px;font-size:14px}
+.chip button{min-height:30px;padding:0 9px;background:transparent;color:var(--mut);font-size:14px}
+.inline{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.inline input,.inline select{flex:1 1 160px}
+.msg{color:var(--acc);font-size:14px;min-height:1.4em;margin:8px 0 0}
+.empty{color:var(--mut);padding:14px 0}
+.scroll{overflow-x:auto}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;font-size:20px}
+@media(max-width:600px){.kpis{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.kpis .kpi:last-child{grid-column:1/-1}
+table{font-size:14px}.add input{width:96px}.hide-sm{display:none}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}.flash td{animation:none}}
+</style>
+</head>
+<body>
+<section class="band">
+  <div class="top">
+    <div>
+      <h1>Life apps by team member</h1>
+      <p class="sub" id="status">Loading your data…</p>
+    </div>
+    <div class="filters">
+      <select id="fPeriod" aria-label="Period">
+        <option value="mtd">This month</option><option value="lm">Last month</option><option value="qtd">This quarter</option><option value="ytd" selected>Year to date</option><option value="all">All time</option>
+      </select>
+      <select id="fOffice" aria-label="Office"></select>
+    </div>
+  </div>
+  <div class="kpis">
+    <div class="kpi hot"><b id="kApps">0</b><span>Life apps</span></div>
+    <div class="kpi"><b id="kPrem">$0</b><span>Annual premium</span></div>
+    <div class="kpi"><b id="kAvg">$0</b><span>Avg premium per app</span></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="pan">
+    <div class="phead"><h2>Team members</h2><label>App date <input type="date" id="aDate" aria-label="Date for new apps"></label></div>
+    <div class="scroll"><table class="team"><thead><tr><th>Team member</th><th class="num">Apps</th><th class="num">Annual premium</th><th class="num">Add an app</th></tr></thead><tbody id="board"></tbody></table></div>
+    <div id="boardEmpty" class="empty" hidden></div>
+    <p class="msg" id="boardMsg"></p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="pan">
+    <details id="recentBox">
+      <summary>Logged apps</summary>
+      <p class="status" style="margin:4px 0 10px">Every app in the period and office you picked, newest first. Fix a mistake by deleting it and adding it again.</p>
+      <div class="scroll"><table><thead><tr><th>Date</th><th>Team member</th><th class="hide-sm">Office</th><th class="num">Annual premium</th><th></th></tr></thead><tbody id="recent"></tbody></table></div>
+      <div id="recentEmpty" class="empty" hidden>No apps in this period yet.</div>
+    </details>
+  </div>
+</section>
+
+<section class="band">
+  <div class="pan">
+    <h2>Offices and team members</h2>
+    <div id="offices"></div>
+    <form class="inline" id="officeForm"><input id="oName" placeholder="New office name" aria-label="New office name" autocomplete="off"><button type="submit">Add office</button></form>
+    <p class="msg" id="teamMsg"></p>
+    <div class="inline" style="margin-top:4px"><button type="button" class="ghost" id="bkExport">Back up data</button><label class="ghost" style="display:inline-flex;align-items:center;gap:8px;border:1px solid var(--rule);border-radius:8px;padding:0 14px;min-height:44px;cursor:pointer;color:var(--ink);font-size:16px">Restore backup<input type="file" id="bkImport" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px"></label></div>
+  </div>
+</section>
+
+<script>
+{
+const S={offices:[],members:[],apps:[]};
+let db=null,armed=null,flashId=null;
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'$'+Math.round(n).toLocaleString('en-US');
+const money2=n=>'$'+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const byName=(a,b)=>String(a.name).localeCompare(String(b.name));
+const office=id=>S.offices.find(o=>o.id===id);
+const member=id=>S.members.find(m=>m.id===id);
+const counts=a=>a.status!=='Declined'&&a.status!=='Withdrawn';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+
+function range(){
+  const d=new Date(),y=d.getFullYear(),m=d.getMonth(),p=$('fPeriod').value;
+  if(p==='mtd')return[ymd(new Date(y,m,1)),'9999'];
+  if(p==='lm')return[ymd(new Date(y,m-1,1)),ymd(new Date(y,m,0))];
+  if(p==='qtd')return[ymd(new Date(y,m-m%3,1)),'9999'];
+  if(p==='ytd')return[ymd(new Date(y,0,1)),'9999'];
+  return['0000','9999'];
+}
+function filtered(){const[a,b]=range(),o=$('fOffice').value;return S.apps.filter(x=>counts(x)&&x.date>=a&&x.date<=b&&(!o||x.officeId===o))}
+
+function render(){
+  const list=filtered(),prem=list.reduce((s,x)=>s+(+x.premium||0),0);
+  $('kApps').textContent=list.length.toLocaleString('en-US');
+  $('kPrem').textContent=money(prem);
+  $('kAvg').textContent=money(list.length?prem/list.length:0);
+  const stat={};for(const a of list){(stat[a.memberId]??={n:0,p:0});stat[a.memberId].n++;stat[a.memberId].p+=+a.premium||0}
+  const max=Math.max(1,...Object.values(stat).map(s=>s.p));
+  const sel=$('fOffice').value,offs=[...S.offices].sort(byName).filter(o=>!sel||o.id===sel);
+  let html='';
+  for(const o of offs){
+    const ms=S.members.filter(m=>m.officeId===o.id).map(m=>({...m,...(stat[m.id]||{n:0,p:0})})).sort((a,b)=>b.p-a.p||byName(a,b));
+    const on=ms.reduce((s,m)=>s+m.n,0),op=ms.reduce((s,m)=>s+m.p,0);
+    html+=`<tr class="off"><td>${esc(o.name)}</td><td class="num">${on}</td><td class="num">${money(op)}</td><td></td></tr>`;
+    html+=ms.map(m=>`<tr${m.id===flashId?' class="flash"':''}><td>${esc(m.name)}<div class="bar"><i style="width:${(m.p/max*100).toFixed(1)}%"></i></div></td><td class="num big">${m.n}</td><td class="num big">${money(m.p)}</td><td><form class="add" data-m="${esc(m.id)}"><input name="p" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Premium $" aria-label="Annual premium for ${esc(m.name)}"><button type="submit">+ App</button></form></td></tr>`).join('')
+      ||`<tr><td colspan="4" class="status">No team members in this office yet. Add them below.</td></tr>`;
+  }
+  $('board').innerHTML=html;
+  const be=$('boardEmpty');be.hidden=!!offs.length;be.textContent='Add an office and its team members at the bottom of the page to start tracking.';
+  const rec=[...list].sort((a,b)=>b.date.localeCompare(a.date)||(b.created||0)-(a.created||0));
+  $('recent').innerHTML=rec.map(a=>`<tr><td style="white-space:nowrap">${esc(a.date)}</td><td>${esc(member(a.memberId)?.name||'Removed member')}</td><td class="hide-sm">${esc(office(a.officeId)?.name||'')}</td><td class="num">${money2(+a.premium||0)}</td><td class="num"><button class="ghost sm warn" data-del="${esc(a.id)}">${armed==='app:'+a.id?'Confirm':'Delete'}</button></td></tr>`).join('');
+  $('recentEmpty').hidden=rec.length>0;
+  renderTeam();
+}
+function renderTeam(){
+  const offs=[...S.offices].sort(byName);
+  $('offices').innerHTML=offs.length?offs.map(o=>{const ms=S.members.filter(m=>m.officeId===o.id).sort(byName);return`<div class="office"><div class="ohead"><strong>${esc(o.name)}</strong><span class="status">${ms.length} member${ms.length===1?'':'s'}</span><button class="ghost sm" data-ren="${esc(o.id)}">Rename</button><button class="ghost sm warn" data-delo="${esc(o.id)}">${armed==='off:'+o.id?'Confirm':'Delete'}</button></div><div class="members">${ms.map(m=>`<span class="chip">${esc(m.name)}<button data-renm="${esc(m.id)}" aria-label="Edit ${esc(m.name)}">Edit</button><button data-delm="${esc(m.id)}" aria-label="Remove ${esc(m.name)}">${armed==='mem:'+m.id?'Confirm':'×'}</button></span>`).join('')||'<span class="status">No team members yet.</span>'}</div><form class="inline" data-addm="${esc(o.id)}"><input name="n" placeholder="Team member name" aria-label="Team member name for ${esc(o.name)}" autocomplete="off"><button type="submit" class="ghost">Add member</button></form></div>`}).join(''):'<p class="empty">No offices yet. Add your first agent office below.</p>';
+}
+function fillOffices(){
+  const fo=$('fOffice'),cur=fo.value,offs=[...S.offices].sort(byName);
+  fo.innerHTML='<option value="">All offices</option>'+offs.map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('');
+  fo.value=offs.some(o=>o.id===cur)?cur:'';
+}
+
+async function write(fn,msgEl){
+  if(!db){$(msgEl).textContent='Saving is not available.';return false}
+  try{await fn();$(msgEl).textContent='';return true}
+  catch(e){$(msgEl).textContent=e?.code==='quota_exceeded'?'Storage is full. Delete some old apps and try again.':'Could not save. Check your connection and try again.';return false}
+}
+
+$('fPeriod').onchange=render;$('fOffice').onchange=render;
+
+document.addEventListener('submit',async e=>{
+  const f=e.target;
+  if(f.dataset.m){e.preventDefault();
+    const p=parseFloat(f.p.value),m=member(f.dataset.m),date=$('aDate').value;
+    if(f.p.value===''||!(p>=0)){$('boardMsg').textContent='Enter the annual premium for the app first.';f.p.focus();return}
+    if(!date){$('boardMsg').textContent='Pick an app date at the top of the table.';return}
+    if(!m)return;
+    f.querySelector('button').disabled=true;
+    const ok=await write(()=>db.collection('apps').doc(uid()).set({date,memberId:m.id,officeId:m.officeId,premium:Math.round(p*100)/100,created:Date.now()}),'boardMsg');
+    if(ok){flashId=m.id;render();setTimeout(()=>{flashId=null},1300);
+      const[a,b]=range();if(date<a||date>b)$('boardMsg').textContent=`Saved for ${date}, which is outside the period shown.`}
+    else f.querySelector('button').disabled=false;
+    return}
+  if(f.dataset.addm){e.preventDefault();const n=f.n.value.trim();if(!n)return;const oid=f.dataset.addm;
+    if(await write(()=>db.collection('members').doc(uid()).set({name:n,officeId:oid}),'teamMsg'))setTimeout(()=>document.querySelector(`form[data-addm="${CSS.escape(oid)}"] input`)?.focus(),60)}
+});
+$('officeForm').addEventListener('submit',async e=>{e.preventDefault();const n=$('oName').value.trim();if(!n)return;
+  if(S.offices.some(o=>o.name.toLowerCase()===n.toLowerCase())){$('teamMsg').textContent='An office with that name already exists.';return}
+  if(await write(()=>db.collection('offices').doc(uid()).set({name:n}),'teamMsg'))$('oName').value=''});
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+  const arm=(k,go)=>{if(armed===k){armed=null;go()}else{armed=k;render();setTimeout(()=>{if(armed===k){armed=null;render()}},4000)}};
+  if(d.del)arm('app:'+d.del,()=>write(()=>db.collection('apps').doc(d.del).delete(),'boardMsg'));
+  if(d.delo){if(S.members.some(m=>m.officeId===d.delo)||S.apps.some(a=>a.officeId===d.delo)){$('teamMsg').textContent='That office still has team members or apps. Move or remove them first.';return}
+    arm('off:'+d.delo,()=>write(()=>db.collection('offices').doc(d.delo).delete(),'teamMsg'))}
+  if(d.delm){if(S.apps.some(a=>a.memberId===d.delm)){$('teamMsg').textContent='That team member has apps logged. Delete those apps first, under Logged apps.';return}
+    arm('mem:'+d.delm,()=>write(()=>db.collection('members').doc(d.delm).delete(),'teamMsg'))}
+  if(d.ren||d.renm){const isO=!!d.ren,id=d.ren||d.renm,obj=isO?office(id):member(id);if(!obj)return;
+    const host=isO?t.closest('.ohead'):t.closest('.chip');
+    const f=document.createElement('form');f.className='inline';f.style.width='100%';
+    f.innerHTML=`<input name="n" value="${esc(obj.name)}" aria-label="New name">${isO?'':`<select name="o" aria-label="Office">${[...S.offices].sort(byName).map(o=>`<option value="${esc(o.id)}"${o.id===obj.officeId?' selected':''}>${esc(o.name)}</option>`).join('')}</select>`}<button type="submit">Save</button><button type="button" class="ghost" data-cancel="1">Cancel</button>`;
+    f.onsubmit=async ev=>{ev.preventDefault();ev.stopPropagation();const n=f.n.value.trim();if(!n)return;const upd={name:n};if(!isO)upd.officeId=f.o.value;
+      await write(()=>db.collection(isO?'offices':'members').doc(id).update(upd),'teamMsg');render()};
+    host.replaceWith(f);f.n.focus();return}
+  if(d.cancel)render();
+});
+
+$('aDate').value=ymd(new Date());
+fillOffices();render();
+
+(()=>{
+  const KEY='lifeAppTracker.v1',subs={};
+  let data;try{data=JSON.parse(localStorage.getItem(KEY)||'null')}catch{data=null}
+  if(!data||typeof data!=='object')data={offices:{},members:{},apps:{}};
+  for(const c of ['offices','members','apps'])data[c]??={};
+  const save=()=>{localStorage.setItem(KEY,JSON.stringify(data))};
+  const emit=c=>{const docs=Object.entries(data[c]).map(([id,v])=>({id,data:()=>v,metadata:{fromCache:false}}));(subs[c]||[]).forEach(f=>f({docs,metadata:{fromCache:false}}))};
+  db={collection:c=>({doc:id=>({
+      set:async v=>{data[c][id]=v;save();emit(c)},
+      update:async v=>{data[c][id]={...data[c][id],...v};save();emit(c)},
+      delete:async()=>{delete data[c][id];save();emit(c)}}),
+    onSnapshot:f=>{(subs[c]??=[]).push(f);setTimeout(()=>emit(c));return()=>{}}})};
+  const status=()=>{$('status').textContent=`${S.offices.length} office${S.offices.length===1?'':'s'} and ${S.members.length} team member${S.members.length===1?'':'s'}. Data is saved in this browser. Use Back up to keep a copy.`};
+  for(const c of ['offices','members','apps'])db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>c!=='apps'||typeof x.date==='string');fillOffices();render();status()});
+  $('bkExport').onclick=()=>{const b=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='life-app-tracker-backup-'+ymd(new Date())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+  $('bkImport').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+    try{const d=JSON.parse(await f.text());if(!d||typeof d!=='object'||!d.offices||!d.members||!d.apps)throw 0;
+      data={offices:d.offices,members:d.members,apps:d.apps};save();['offices','members','apps'].forEach(emit);$('teamMsg').textContent='Backup restored.'}
+    catch{$('teamMsg').textContent='That file is not a tracker backup.'}
+    e.target.value=''};
+})();
+}
+</script>
+</body>
+</html>
